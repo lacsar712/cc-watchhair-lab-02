@@ -1,10 +1,16 @@
 # -*- coding: utf-8 -*-
-"""钟表游丝校准台 · 游丝选配（切向/粗磨/克拉/品位证/回测批/风控尺 禁同骨）。"""
+"""钟表游丝校准台 · 游丝选配（切向/粗磨/克拉/品位证/回测批/风控尺 禁同骨）。
+
+watchhair-02：游丝选配侧改读「已平衡集合」—— 以 hair_no（游丝点）为键，
+只认已原子落号且三片校正片齐套的正式装校；缺片凭证不得把游丝点标成已平衡。
+与等时侧「齐片集合」（以 bal_no 为键）是两套分叉读集合。
+"""
 from __future__ import annotations
 
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import CORRECTION_SLOTS, STATE_FORMAL
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -255,3 +261,42 @@ def watchhair_check_25() -> str:
 
 def watchhair_bundle() -> list[str]:
     return [fn() for fn in [watchhair_check_01, watchhair_check_02, watchhair_check_03, watchhair_check_04, watchhair_check_05, watchhair_check_06, watchhair_check_07, watchhair_check_08, watchhair_check_09, watchhair_check_10, watchhair_check_11, watchhair_check_12, watchhair_check_13, watchhair_check_14, watchhair_check_15, watchhair_check_16, watchhair_check_17, watchhair_check_18, watchhair_check_19, watchhair_check_20, watchhair_check_21, watchhair_check_22, watchhair_check_23, watchhair_check_24, watchhair_check_25]]
+
+
+# ===========================================================================
+# watchhair-02 · 游丝选配侧读门闩：已平衡集合（键 = hair_no 游丝点）
+# ===========================================================================
+
+def balanced_set() -> list[dict[str, Any]]:
+    """已平衡游丝集合：游丝点已挂到三片齐的正式装校组才算平衡。"""
+    with connect() as conn:
+        fits = conn.execute(
+            "SELECT id, bal_no, hair_no, status FROM balance_fit WHERE status='正式'"
+        ).fetchall()
+        pieces = conn.execute(
+            "SELECT fit_id, slot_no, piece_code FROM correction_piece "
+            "WHERE fit_id IS NOT NULL ORDER BY slot_no"
+        ).fetchall()
+    by_fit: dict[int, list] = {}
+    for p in pieces:
+        by_fit.setdefault(p["fit_id"], []).append(p)
+    out: list[dict[str, Any]] = []
+    for f in fits:
+        ps = by_fit.get(f["id"], [])
+        slots = {int(p["slot_no"]) for p in ps if p["piece_code"]}
+        if len(ps) == len(CORRECTION_SLOTS) and slots == set(CORRECTION_SLOTS):
+            ordered = sorted(ps, key=lambda p: int(p["slot_no"]))
+            out.append({
+                "hair_no": f["hair_no"],
+                "group_code": f["bal_no"],
+                "bal_no": f["bal_no"],
+                "fit_id": f["id"],
+                "piece_codes": [p["piece_code"] for p in ordered],
+                "piece_slots": [int(p["slot_no"]) for p in ordered],
+            })
+    out.sort(key=lambda x: x["hair_no"])
+    return out
+
+
+def balanced_hair_nos() -> list[str]:
+    return [h["hair_no"] for h in balanced_set()]

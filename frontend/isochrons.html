@@ -16,6 +16,18 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>等时待办附页 · 齐片集合才开测（缺片码与装校列表同码）</h2>
+        <button type="button" id="btn-todo-refresh">刷新附页</button>
+      </div>
+      <p class="muted small">规则：仅 <strong>status=正式 且 P1/P2/P3 三片齐</strong> 的装校组进入「可测」；缺片凭证、可补片主行、历史残组一律钉在「阻断」并露出同一缺片码。等时写入口若写入阻断 bal_no，后端与门闩均不得放行。</p>
+      <div id="iso-todo"><p class="muted">加载中…</p></div>
+      <h2 style="margin-top:14px">伯尔尼平衡灯（等时侧读门闩）</h2>
+      <div id="iso-gate"><p class="muted">加载中…</p></div>
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
@@ -24,12 +36,17 @@
       <h2>本工序写入</h2>
       <form id="action-form" class="grid-form" data-write-only>
         <label>iso_no<input name="iso_no" type="text" required /></label>
-        <label>bal_no<input name="bal_no" type="text" required /></label>
+        <label>bal_no（仅可测齐片组）<input name="bal_no" type="text" list="iso-bal-datalist" required />
+          <datalist id="iso-bal-datalist"></datalist>
+        </label>
         <label>delta_s<input name="delta_s" type="number" required /></label>
         <label>status<input name="status" type="text" required /></label>
         <label>note<input name="note" type="text" /></label>
         <button type="submit" data-write-only>提交写入</button>
       </form>
+      <div class="inline-actions" data-write-only>
+        <button type="button" id="btn-fill-ready" class="secondary">填入第一个可测组 bal_no</button>
+      </div>
     </section>
     <section class="card">
       <h2>工序汇总</h2>

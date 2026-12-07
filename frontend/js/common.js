@@ -92,6 +92,81 @@ window.WH = {
     bar.classList.remove("hidden");
     bar.classList.toggle("err", !!err);
     bar.textContent = String(msg && msg.message ? msg.message : msg);
+  },
+  /* watchhair-02：三片校正片齐套账册的共享渲染（五页同码） */
+  esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  },
+  gapChips(codes) {
+    if (!codes || !codes.length) return '<span class="chip ok">三片齐</span>';
+    return codes.map((c) =>
+      `<span class="chip gap-code" title="缺片码：装校列表/校正片明细/等时待办附页同码">${this.esc(c)}</span>`
+    ).join(" ");
+  },
+  formalBadge(g) {
+    if (g && g.formal) return '<span class="chip badge-formal">正式装校</span>';
+    const label = g && g.badge ? g.badge : "可补片";
+    return `<span class="chip warn badge-supplement">${this.esc(label)}</span>`;
+  },
+  renderBalanceGate(el, gate) {
+    if (!el || !gate) return;
+    const green = gate.lamp === "green";
+    const iso = (gate.iso_complete_set || []).map((x) => this.esc(x)).join("、");
+    const hair = (gate.hair_balanced_set || []).map((x) => this.esc(x)).join("、");
+    el.innerHTML =
+      `<div class="gate-lamp ${green ? "lamp-green" : "lamp-red"}">` +
+      `<span class="lamp-dot"></span><strong>${green ? "平衡灯 · 绿：三片齐套，可放行等时" : "平衡灯 · 红：缺片未齐，禁止假绿"}</strong></div>` +
+      `<p class="muted">${this.esc(gate.summary_zh || "")}</p>` +
+      `<div class="gap-row">${this.gapChips(gate.gap_codes)}</div>` +
+      `<p class="muted small">等时·齐片集合（键 bal_no）：${iso || "（空）"}<br>` +
+      `游丝·已平衡集合（键 hair_no）：${hair || "（空）"}</p>`;
+  },
+  async loadBalanceGate(el) {
+    if (!el) return null;
+    try {
+      const snap = await this.get("/api/gate/snapshot");
+      this.renderBalanceGate(el, snap.balance_gate);
+      return snap.balance_gate;
+    } catch (e) {
+      el.textContent = "平衡灯读取失败：" + (e.message || e);
+      return null;
+    }
+  },
+  /* watchhair-02：位差测/温度补偿等下游页共用的齐片门闩附页（只显阻断同码） */
+  renderPieceTodo(el, todo) {
+    if (!el || !todo) return;
+    const blocked = todo.blocked || [];
+    let html = `<p class="muted small">齐片门闩附页：可测齐片组 ${(todo.ready || []).length} 组 · ` +
+      `阻断残组 ${blocked.length} 组 · 缺片码 ${(todo.gap_codes || []).length} 个（与装校列表/详情/等时附页同码）</p>`;
+    if (!blocked.length) {
+      html += '<div class="todo-card ready"><span class="chip ok">无缺片残组，齐片门闩全绿</span></div>';
+    } else {
+      html += blocked.map((b) =>
+        `<div class="todo-card blocked"><h4 class="mono">${this.esc(b.group_code)} ` +
+        `<span class="chip src-voucher">${b.source === "voucher" ? "凭证" : "装校主行"}</span> ` +
+        `<span class="chip warn">${this.esc(b.state || b.kind || "可补片")}</span></h4>` +
+        `<p class="muted small">游丝点 ${this.esc(b.hair_no || "—")} · 已到片 ${b.piece_count}/3</p>` +
+        `<div class="gap-row">${this.gapChips(b.gap_codes)}</div></div>`
+      ).join("");
+    }
+    el.innerHTML = html;
+  },
+  async loadPieceAttachment(gateEl, todoEl) {
+    try {
+      const [snap, todo] = await Promise.all([
+        this.get("/api/gate/snapshot"),
+        this.get("/api/isochrons/todo")
+      ]);
+      this.renderBalanceGate(gateEl, snap.balance_gate);
+      this.renderPieceTodo(todoEl, todo);
+      return { gate: snap.balance_gate, todo };
+    } catch (e) {
+      if (gateEl) gateEl.textContent = "齐片门闩读取失败：" + (e.message || e);
+      if (todoEl) todoEl.textContent = "待办附页读取失败：" + (e.message || e);
+      return null;
+    }
   }
 };
 WH.wireChrome();

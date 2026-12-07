@@ -1,10 +1,22 @@
 # -*- coding: utf-8 -*-
-"""钟表游丝校准台 · 等时性测（切向/粗磨/克拉/品位证/回测批/风控尺 禁同骨）。"""
+"""钟表游丝校准台 · 等时性测（切向/粗磨/克拉/品位证/回测批/风控尺 禁同骨）。
+
+watchhair-02：等时侧只读「齐片集合」—— balance_fit 为正式且 correction_piece
+三片（槽位 1/2/3、片码非空）齐全的装校组才允许进待测附页 ready；
+缺片凭证/历史主行缺片进入 blocked 并露出与装校详情一致的缺片码 QP-<组>-P<n>。
+"""
 from __future__ import annotations
 
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import (
+    CORRECTION_SLOTS,
+    STATE_FORMAL,
+    STATE_SUPPLEMENTABLE,
+    VOUCHER_PROMOTED,
+    gap_codes_for,
+)
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -255,3 +267,135 @@ def watchhair_check_25() -> str:
 
 def watchhair_bundle() -> list[str]:
     return [fn() for fn in [watchhair_check_01, watchhair_check_02, watchhair_check_03, watchhair_check_04, watchhair_check_05, watchhair_check_06, watchhair_check_07, watchhair_check_08, watchhair_check_09, watchhair_check_10, watchhair_check_11, watchhair_check_12, watchhair_check_13, watchhair_check_14, watchhair_check_15, watchhair_check_16, watchhair_check_17, watchhair_check_18, watchhair_check_19, watchhair_check_20, watchhair_check_21, watchhair_check_22, watchhair_check_23, watchhair_check_24, watchhair_check_25]]
+
+
+# ===========================================================================
+# watchhair-02 · 等时侧读门闩：齐片集合 + 等时待办附页
+# ===========================================================================
+
+def complete_balance_groups() -> list[dict[str, Any]]:
+    """齐片集合（等时性测唯一可测来源，键为 bal_no/组码）。
+
+    必须同时满足：装校主记录 status='正式'；校正片明细恰为槽位 1/2/3 且片码非空。
+    缺片凭证（balance_voucher）与任何主行缺片都不得进入本集合。
+    """
+    with connect() as conn:
+        fits = conn.execute(
+            "SELECT id, bal_no, hair_no, status, note, actor, updated_at "
+            "FROM balance_fit ORDER BY id"
+        ).fetchall()
+        pieces = conn.execute(
+            "SELECT fit_id, slot_no, piece_code, spec, weight_mg "
+            "FROM correction_piece WHERE fit_id IS NOT NULL ORDER BY slot_no"
+        ).fetchall()
+    by_fit: dict[int, list[dict[str, Any]]] = {}
+    for p in pieces:
+        by_fit.setdefault(p["fit_id"], []).append(dict(p))
+
+    ready: list[dict[str, Any]] = []
+    for f in fits:
+        ps = by_fit.get(f["id"], [])
+        slots = {int(p["slot_no"]) for p in ps if p.get("piece_code")}
+        if str(f["status"]) == STATE_FORMAL and len(ps) == len(CORRECTION_SLOTS) \
+                and slots == set(CORRECTION_SLOTS):
+            ordered = sorted(ps, key=lambda p: int(p["slot_no"]))
+            ready.append({
+                "bal_no": f["bal_no"],
+                "group_code": f["bal_no"],
+                "hair_no": f["hair_no"],
+                "fit_id": f["id"],
+                "status": f["status"],
+                "pieces": ordered,
+                "piece_codes": [p["piece_code"] for p in ordered],
+                "gap_codes": [],
+            })
+    return ready
+
+
+# 别名：题面/脚本可能使用的自然命名
+eligible_balances = complete_balance_groups
+qi_pian_set = complete_balance_groups
+
+
+def todo_attachments() -> dict[str, Any]:
+    """等时待办附页：ready=齐片可测组；blocked=缺片待补（凭证或历史主行残组），同码露出。"""
+    ready = complete_balance_groups()
+    ready_groups = {g["bal_no"] for g in ready}
+
+    with connect() as conn:
+        vouchers = conn.execute(
+            "SELECT * FROM balance_voucher ORDER BY id DESC").fetchall()
+        v_pieces = conn.execute(
+            "SELECT * FROM balance_voucher_piece ORDER BY slot_no").fetchall()
+        fits = conn.execute(
+            "SELECT id, bal_no, hair_no, status FROM balance_fit").fetchall()
+        c_pieces = conn.execute(
+            "SELECT fit_id, group_code, slot_no, piece_code FROM correction_piece"
+        ).fetchall()
+
+    v_pmap: dict[int, list] = {}
+    for p in v_pieces:
+        v_pmap.setdefault(p["voucher_id"], []).append(p)
+    c_pmap: dict[int, list] = {}
+    for p in c_pieces:
+        if p["fit_id"] is not None:
+            c_pmap.setdefault(p["fit_id"], []).append(p)
+
+    blocked: list[dict[str, Any]] = []
+    pending_promotion: list[dict[str, Any]] = []
+
+    for v in vouchers:
+        if v["status"] == VOUCHER_PROMOTED:
+            continue
+        ps = v_pmap.get(v["id"], [])
+        gaps = gap_codes_for(v["group_code"], [r["slot_no"] for r in ps])
+        entry = {
+            "kind": "缺片待补凭证" if gaps else "齐套待升正",
+            "source": "voucher",
+            "voucher_id": v["id"],
+            "voucher_no": v["voucher_no"],
+            "group_code": v["group_code"],
+            "bal_no": v["bal_no"] or v["group_code"],
+            "hair_no": v["hair_no"],
+            "state": STATE_SUPPLEMENTABLE if gaps else "凭证齐套",
+            "gap_codes": gaps,
+            "piece_count": len(ps),
+        }
+        if gaps:
+            blocked.append(entry)
+        else:
+            pending_promotion.append(entry)
+
+    for f in fits:
+        if f["bal_no"] in ready_groups:
+            continue
+        ps = c_pmap.get(f["id"], [])
+        gaps = gap_codes_for(f["bal_no"], [r["slot_no"] for r in ps])
+        if gaps:
+            blocked.append({
+                "kind": "主行缺片",
+                "source": "装校主行",
+                "fit_id": f["id"],
+                "group_code": f["bal_no"],
+                "bal_no": f["bal_no"],
+                "hair_no": f["hair_no"],
+                "state": STATE_SUPPLEMENTABLE,
+                "gap_codes": gaps,
+                "piece_count": len(ps),
+            })
+
+    gap_codes: list[str] = []
+    for b in blocked:
+        for code in b["gap_codes"]:
+            if code not in gap_codes:
+                gap_codes.append(code)
+
+    return {
+        "title": "等时性测待办附页",
+        "ready": ready,
+        "blocked": blocked,
+        "pending_promotion": pending_promotion,
+        "gap_codes": gap_codes,
+        "summary": {"ready": len(ready), "blocked": len(blocked),
+                   "pending_promotion": len(pending_promotion)},
+    }

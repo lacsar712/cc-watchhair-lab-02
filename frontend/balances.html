@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>钟表游丝校准台 · 摆轮装校</title>
+  <title>钟表游丝校准台 · 摆轮装校（伯尔尼动平衡台）</title>
   <link rel="stylesheet" href="/static/css/watchhair.css" />
 </head>
 <body>
@@ -11,26 +11,56 @@
   <div class="page-main">
 
     <header>
-      <h1>摆轮装校</h1>
+      <h1>摆轮装校 · 伯尔尼动平衡台落号</h1>
       <p class="muted">机芯入台 → 游丝选配 → 摆轮装校 → 等时性测 → 位差测 → 温度补偿 → 走时走字 → 出厂检定签</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
     <section class="card">
-      <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
-      <div id="data-table"></div>
-    </section>
-    <section class="card">
-      <h2>本工序写入</h2>
-      <form id="action-form" class="grid-form" data-write-only>
-        <label>bal_no<input name="bal_no" type="text" required /></label>
-        <label>hair_no<input name="hair_no" type="text" required /></label>
-        <label>amp_deg<input name="amp_deg" type="number" required /></label>
-        <label>status<input name="status" type="text" required /></label>
-        <label>note<input name="note" type="text" /></label>
-        <button type="submit" data-write-only>提交写入</button>
+      <div class="card-head">
+        <h2>选中游丝点落号（装校主记录 × 三片校正片同事务捆死）</h2>
+        <button type="button" id="btn-fill-demo">填入齐套示例</button>
+      </div>
+      <p class="muted small">伯尔尼台规矩：每个装校组必须配齐 <strong>P1/P2/P3 三片校正片</strong>。
+        甲案落号缺任一片 => 整笔回滚（主记录与明细皆零改）并钉出缺片码；
+        乙案可先沉落号意图为独立凭证（停在「可补片」），补片后原子升正。同一游丝点两路抢落最多一路成功。</p>
+      <form id="register-form" class="grid-form" data-write-only>
+        <label>装校组码 bal_no（落号编号）<input name="bal_no" type="text" placeholder="BAL-BERN-0001" required /></label>
+        <label>游丝点 hair_no（选中）
+          <input name="hair_no" type="text" list="hair-datalist" placeholder="HAIR-BERN-0001" required />
+          <datalist id="hair-datalist"></datalist>
+        </label>
+        <label>摆轮振幅 amp_deg<input name="amp_deg" type="number" step="0.1" placeholder="12.5" /></label>
+        <label>备注 note<input name="note" type="text" placeholder="伯尔尼校正片" /></label>
+        <div class="piece-grid" style="grid-column:1/-1">
+          <div class="piece-cell" data-slot="1"><h4>校正片 P1</h4><input name="piece_1_code" type="text" placeholder="CP-组码-P1" /><input name="piece_1_spec" type="text" placeholder="规格（可选）" style="margin-top:6px" /></div>
+          <div class="piece-cell" data-slot="2"><h4>校正片 P2</h4><input name="piece_2_code" type="text" placeholder="CP-组码-P2" /><input name="piece_2_spec" type="text" placeholder="规格（可选）" style="margin-top:6px" /></div>
+          <div class="piece-cell" data-slot="3"><h4>校正片 P3（缺它即挂红）</h4><input name="piece_3_code" type="text" placeholder="CP-组码-P3" /><input name="piece_3_spec" type="text" placeholder="规格（可选）" style="margin-top:6px" /></div>
+        </div>
+        <div class="inline-actions" style="grid-column:1/-1">
+          <button type="submit" data-mode="register" data-write-only>落号（甲案·三片齐才正式）</button>
+          <button type="submit" data-mode="intent" class="secondary" data-write-only>沉意图凭证（乙案·允许缺片）</button>
+          <button type="button" id="btn-fill-missing" class="secondary">演练：只填 P1/P2（缺第三片偷落号）</button>
+        </div>
       </form>
     </section>
+
+    <section class="card">
+      <div class="card-head"><h2>装校列表（正式徽与缺片码同屏）</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div id="groups-table"></div>
+    </section>
+
+    <section class="card">
+      <h2>装校详情 · 校正片明细（缺片码钉在此处）</h2>
+      <div id="detail-box"><p class="muted">点击列表「详情」查看主记录与三片校正片明细。</p></div>
+    </section>
+
+    <section class="card">
+      <h2>伯尔尼平衡灯（联读门闩）</h2>
+      <div id="balance-gate-box"><p class="muted">加载中…</p></div>
+    </section>
+
     <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
@@ -38,14 +68,14 @@
     <section class="card">
       <h2>联读</h2>
       <div class="row">
-        <label>引用键<input id="cross-ref" placeholder="批号/引用" /></label>
+        <label>引用键<input id="cross-ref" placeholder="批号/引用/组码" /></label>
         <button type="button" id="btn-cross">联读</button>
       </div>
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
     </section>
     <section class="card">
-      <h2>阻断队列（只读）</h2>
+      <h2>阻断队列（只读 · 全页同码）</h2>
       <div id="triage-hint" class="muted">加载中…</div>
     </section>
   </div>

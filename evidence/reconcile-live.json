@@ -1,0 +1,108 @@
+{
+  "db": "/tmp/wh-live-final/watchhair.sqlite3",
+  "ok": false,
+  "checks": [
+    {
+      "name": "table:balance_fit",
+      "ok": true,
+      "detail": "表存在"
+    },
+    {
+      "name": "table:correction_piece",
+      "ok": true,
+      "detail": "表存在"
+    },
+    {
+      "name": "table:balance_voucher",
+      "ok": true,
+      "detail": "表存在"
+    },
+    {
+      "name": "table:balance_voucher_piece",
+      "ok": true,
+      "detail": "表存在"
+    },
+    {
+      "name": "table:audit_log",
+      "ok": true,
+      "detail": "表存在"
+    },
+    {
+      "name": "formal-fit:BAL-BERN-DUAL-B-20261206211901-2101",
+      "ok": true,
+      "detail": "正式主记录 id=2 校正片槽位=[1, 2, 3]"
+    },
+    {
+      "name": "formal-fit:BAL-BERN-WALK-20261206211906-2111",
+      "ok": true,
+      "detail": "正式主记录 id=3 校正片槽位=[1, 2, 3]"
+    },
+    {
+      "name": "correction_piece.fit_id 全部挂钩主记录",
+      "ok": true,
+      "detail": "孤儿明细 id=[]"
+    },
+    {
+      "name": "correction_piece.group_code 与主记录一致",
+      "ok": true,
+      "detail": "组码错位明细 id=[]"
+    },
+    {
+      "name": "correction_piece.voucher_id 全部挂钩凭证",
+      "ok": true,
+      "detail": "断钩明细 id=[]"
+    },
+    {
+      "name": "同一游丝点仅一路正式落号",
+      "ok": true,
+      "detail": "重复游丝=[]"
+    },
+    {
+      "name": "promoted-voucher:VCH-BAL-BERN-WALK-20261206211906-2111-7186f2",
+      "ok": true,
+      "detail": "凭证 id=1 -> fit=3，双写槽位=[1, 2, 3]"
+    },
+    {
+      "name": "正式落号审计留痕数与齐套正式组数一致",
+      "ok": true,
+      "detail": "齐套正式组=2，落号审计=2（register=1，promote=1）"
+    },
+    {
+      "name": "校正片明细无残组（所有装校主行三片齐）",
+      "ok": false,
+      "detail": "残组=['BAL_-03']"
+    }
+  ],
+  "mismatches": [
+    "校正片明细无残组（所有装校主行三片齐）: 残组=['BAL_-03']"
+  ],
+  "counts": {
+    "balance_fits": 3,
+    "formal_fits": 2,
+    "formal_complete_groups": 2,
+    "correction_pieces": 6,
+    "vouchers": 1,
+    "vouchers_promoted": 1,
+    "voucher_pieces": 3,
+    "residual_groups": 1,
+    "residual": [
+      {
+        "group_code": "BAL_-03",
+        "fit_id": 1,
+        "status": "待校",
+        "slots": [],
+        "gap_codes": [
+          "QP-BAL_-03-P1",
+          "QP-BAL_-03-P2",
+          "QP-BAL_-03-P3"
+        ]
+      }
+    ],
+    "audit_actions": {
+      "intent_voucher": 1,
+      "promote_voucher": 1,
+      "register_fit": 1,
+      "supplement_piece": 1
+    }
+  }
+}

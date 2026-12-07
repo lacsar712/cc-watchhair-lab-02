@@ -16,6 +16,17 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>齐片门闩附页（温度补偿联读 · 缺片码全页同码）</h2>
+        <button type="button" id="btn-piece-refresh" class="secondary">刷新门闩附页</button>
+      </div>
+      <p class="muted small">温度补偿只允许联读三片齐的正式装校组；缺片残组在此钉出同一缺片码，平衡灯红时不得继续下游工序。</p>
+      <div id="piece-gate-box"><p class="muted">加载中…</p></div>
+      <div id="piece-todo-box"></div>
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>

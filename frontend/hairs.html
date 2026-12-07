@@ -16,8 +16,21 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
     <section class="card">
-      <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div class="card-head">
+        <h2>游丝已平衡集合（游丝侧读集 · 键 hair_no）</h2>
+        <button type="button" id="btn-balanced-refresh">刷新读集</button>
+      </div>
+      <p class="muted small">当班命运钉死：只有挂到 <strong>status=正式 且 P1/P2/P3 三片齐</strong> 装校组的游丝点才进本集合；缺片凭证/可补片不得把游丝刷成已平衡。
+        与等时侧「齐片集合（键 bal_no）」是<strong>两套分叉读集合</strong>，升正前互不认账。</p>
+      <div id="balanced-box"><p class="muted">加载中…</p></div>
+      <h2 style="margin-top:14px">伯尔尼平衡灯（游丝侧门闩）</h2>
+      <div id="hair-gate"><p class="muted">加载中…</p></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>在仓游丝目录（含平衡状态列）</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
     <section class="card">

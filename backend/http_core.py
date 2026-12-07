@@ -129,6 +129,135 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             return json_bytes({"error": "未登录"}, 401) + (None, None, None)
         return json_bytes(gate.board()) + (None, None, None)
 
+    # ---- watchhair-02 伯尔尼校正片齐套账册：落号写口 / 乙案凭证 / 下游读集合 / 联查 ----
+    from services import balances_svc as _bsvc
+    from services import isochrons_svc as _isvc
+    from services import hairs_svc as _hsvc
+
+    def _int(qkey):
+        try:
+            return int(req.query.get(qkey)) if req.query.get(qkey) not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    if method == "GET" and path == "/api/balances/groups":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes({
+            "groups": _bsvc.list_groups(),
+            "formal_count": _bsvc.formal_installed_count(),
+        }) + (None, None, None)
+
+    if method == "GET" and path == "/api/balances/detail":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        try:
+            detail = _bsvc.get_group_detail(
+                group_code=req.query.get("group") or req.query.get("group_code"),
+                fit_id=_int("fit_id"), voucher_id=_int("voucher_id"),
+            )
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"detail": detail}) + (None, None, None)
+
+    if method == "POST" and path == "/api/balances/register":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        try:
+            item = _bsvc.register_fit(body or {}, u["username"])
+        except _bsvc.PieceIncomplete as e:
+            return json_bytes({"error": str(e), "gap_codes": e.gap_codes,
+                               "group_code": e.group_code}, 400) + (None, None, None)
+        except _bsvc.RegistrationConflict as e:
+            return json_bytes({"error": str(e), "conflict": e.conflict,
+                               "hair_no": e.hair_no}, 409) + (None, None, None)
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
+
+    if method == "POST" and path == "/api/balances/vouchers":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        try:
+            voucher = _bsvc.submit_intent(body or {}, u["username"])
+        except ValueError as e:
+            payload = {"error": str(e)}
+            if getattr(e, "gap_codes", None):
+                payload["gap_codes"] = e.gap_codes
+            return json_bytes(payload, 400) + (None, None, None)
+        return json_bytes({"voucher": voucher}) + (None, None, None)
+
+    if method == "GET" and path == "/api/balances/vouchers":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes({"vouchers": _bsvc.list_vouchers()}) + (None, None, None)
+
+    if method == "POST" and path.startswith("/api/balances/vouchers/") \
+            and (path.endswith("/supplement") or path.endswith("/promote")):
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        parts = path.strip("/").split("/")  # api / balances / vouchers / <id> / action
+        if len(parts) != 5:
+            return json_bytes({"error": "bad voucher path"}, 400) + (None, None, None)
+        try:
+            vid = int(parts[3])
+        except (TypeError, ValueError):
+            return json_bytes({"error": "bad voucher id"}, 400) + (None, None, None)
+        try:
+            if path.endswith("/supplement"):
+                piece = (body or {}).get("piece") or body or {}
+                voucher = _bsvc.supplement_voucher_piece(vid, piece, u["username"])
+                return json_bytes({"voucher": voucher}) + (None, None, None)
+            item = _bsvc.promote_voucher(vid, u["username"])
+            return json_bytes({"item": item}) + (None, None, None)
+        except _bsvc.PieceIncomplete as e:
+            return json_bytes({"error": str(e), "gap_codes": e.gap_codes}, 400) + (None, None, None)
+        except _bsvc.RegistrationConflict as e:
+            return json_bytes({"error": str(e), "conflict": e.conflict}, 409) + (None, None, None)
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+
+    if method == "GET" and path == "/api/balances/reconcile":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(_bsvc.reconcile_ledger()) + (None, None, None)
+
+    if method == "GET" and path == "/api/isochrons/todo":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(_isvc.todo_attachments()) + (None, None, None)
+
+    if method == "GET" and path == "/api/isochrons/eligible":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes({"groups": _isvc.complete_balance_groups()}) + (None, None, None)
+
+    if method == "GET" and path == "/api/hairs/balanced":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes({"set": _hsvc.balanced_set(),
+                           "hair_nos": _hsvc.balanced_hair_nos()}) + (None, None, None)
+
     from services import API_MAP
     for slug, modname in API_MAP.items():
         base = f"/api/{slug}"
@@ -155,7 +284,13 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             try:
                 item = svc.create_item(body or {}, u["username"])
             except ValueError as e:
-                return json_bytes({"error": str(e)}, 400) + (None, None, None)
+                payload = {"error": str(e)}
+                if getattr(e, "gap_codes", None):
+                    payload["gap_codes"] = e.gap_codes
+                status = 409 if type(e).__name__ == "RegistrationConflict" else 400
+                if status == 409:
+                    payload["conflict"] = getattr(e, "conflict", "hairspring_claimed")
+                return json_bytes(payload, status) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)
         if path.startswith(base + "/") and path.endswith("/status") and method == "POST":
             try:
